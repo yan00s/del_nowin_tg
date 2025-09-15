@@ -43,6 +43,25 @@ def increment_attempts_and_get(chatid: int, peerid: int, smile: str, need_clear:
         temp_db[chatid] = {peerid:{smile:1}}
     return times + 1
 
+def check_win(smile: str, value: int) -> tuple[bool, str]:
+    if smile == "🎰":
+        if str(value) in ROULETTE_VALUE.keys():
+            win = ROULETTE_VALUE[str(value)]
+            return True, win
+        else:
+            return False, ""
+    elif smile in ['🎲', '🎯', '🎳']:
+        if value == 6:
+            return True, "GOAL"
+        else:
+            return False, ""
+    elif smile in ['🏀', '⚽']:
+        if value == 5:
+            return True, "GOAL"
+        else:
+            return False, ""
+    return False, "not found"
+
 @dp.message()
 async def every_msg(msg: Message, bot: Bot) -> None:
     if hasattr(msg, "from_user") is False:
@@ -52,27 +71,30 @@ async def every_msg(msg: Message, bot: Bot) -> None:
     if hasattr(msg, "dice"):
         if msg.dice is None:
             return
+    if not msg.forward_origin is None:
+        return
     
     peerid = msg.from_user.id
     user_name = f"(@{msg.from_user.username})" if msg.from_user.username else ""
     user_first_name = msg.from_user.first_name
 
-    if msg.dice.emoji == "🎰":
-        if not msg.forward_origin is None:
-            return
-        if str(msg.dice.value) in ROULETTE_VALUE.keys():
-            win = ROULETTE_VALUE[str(msg.dice.value)]
-            times = increment_attempts_and_get(msg.chat.id, peerid, "🎰", True)
-            text = f"{user_first_name} {user_name} won the {win} on your {times}th try!"
-            await bot.send_message(msg.chat.id, text)
-        else:
-            times = increment_attempts_and_get(msg.chat.id, peerid, "🎰")
-            try:
-                await asyncio.sleep(15)
-                await bot.delete_message(msg.chat.id, msg.message_id)
-            except TelegramBadRequest:
-                await bot.send_message(msg.chat.id, "I can't delete messages here, sorry!")
-
+    emoji = msg.dice.emoji
+    dice_value = msg.dice.value
+    is_win, win = check_win(emoji, dice_value)
+    if is_win:
+        times = increment_attempts_and_get(msg.chat.id, peerid, emoji, True)
+        text = f"{user_first_name} {user_name} won the {win} on your {times}th try!"
+        await asyncio.sleep(5)
+        await bot.send_message(msg.chat.id, text)
+    elif win == "not found": # unknown emoji
+        return
+    else:
+        times = increment_attempts_and_get(msg.chat.id, peerid, emoji)
+        try:
+            await asyncio.sleep(15)
+            await bot.delete_message(msg.chat.id, msg.message_id)
+        except TelegramBadRequest:
+            await bot.send_message(msg.chat.id, "I can't delete messages here, sorry!")
 
 
 async def main() -> None:
